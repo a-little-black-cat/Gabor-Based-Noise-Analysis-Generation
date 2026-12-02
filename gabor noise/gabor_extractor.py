@@ -59,6 +59,44 @@ def _rank_normalize(values):
     return ranks.reshape(values.shape)
 
 
+def _match_luminance_histogram(values, quantiles):
+    """Map values to a target marginal represented by evenly spaced quantiles."""
+    values = np.asarray(values, dtype=np.float32)
+    target_quantiles = np.asarray(quantiles, dtype=np.float32)
+    if target_quantiles.ndim != 1 or target_quantiles.size < 2:
+        raise ValueError("target luminance quantiles must contain at least two values")
+    ranks = _rank_normalize(values)
+    positions = (np.arange(target_quantiles.size, dtype=np.float32) + 0.5) / (
+        target_quantiles.size
+    )
+    return np.interp(
+        ranks.ravel(),
+        positions,
+        target_quantiles,
+        left=target_quantiles[0],
+        right=target_quantiles[-1],
+    ).reshape(values.shape)
+
+
+def _reimpose_power_spectrum(values, target_power_spectrum):
+    """Keep the current phase while replacing Fourier magnitudes with the target."""
+    target_power = np.asarray(target_power_spectrum, dtype=np.float32)
+    if target_power.shape != values.shape:
+        target_power = cv.resize(
+            target_power,
+            (values.shape[1], values.shape[0]),
+            interpolation=cv.INTER_LINEAR,
+        )
+    target_magnitude = np.sqrt(np.maximum(target_power, 0.0))
+    current_fft = np.fft.fft2(values)
+    phase = np.exp(1j * np.angle(current_fft))
+    spectrum = np.fft.ifftshift(target_magnitude) * phase
+    result = np.real(np.fft.ifft2(spectrum)).astype(np.float32)
+    result -= result.mean()
+    result /= result.std() + 1e-8
+    return result
+
+
 def export_gabor_kernels_csv(kernels, file_path):
     """Export kernel coefficients as one row per coefficient."""
     with open(file_path, "w", newline="", encoding="utf-8") as csv_file:
@@ -129,6 +167,10 @@ def extract_gabor_parameters(image, max_components=None, n_frequencies=6, n_orie
 
     rgb = cv.cvtColor(image_float, cv.COLOR_BGR2RGB)
     luminance = cv.cvtColor(image_float, cv.COLOR_BGR2GRAY)
+    luminance_quantiles = np.quantile(
+        luminance,
+        (np.arange(256, dtype=np.float32) + 0.5) / 256.0,
+    )
     highlights = np.clip(luminance - 0.8, 0.0, 0.2) / 0.2
     primary = components[0]
     palette_image = np.clip(rgb * 255.0, 0.0, 255.0).astype(np.uint8)
@@ -168,6 +210,7 @@ def extract_gabor_parameters(image, max_components=None, n_frequencies=6, n_orie
             for color in palette.colors
         ],
         "power_spectrum": power_spectrum,
+        "luminance_quantiles": luminance_quantiles.tolist(),
 
     }
 
@@ -330,6 +373,7 @@ def generate_gabor_noise(
     impulses_per_kernel=12.0,
     envelope_size=None,
     subbands=None,
+    histogram_iterations=3,
 ):
     """2-D sparse-convolution Gabor noise
 
@@ -352,6 +396,9 @@ def generate_gabor_noise(
     ``subbands`` can be a sequence of dictionaries with ``min_frequency`` and
     ``max_frequency`` bounds; each component is generated only in its matching
     band.  A subband may also provide ``envelope_size`` and ``density_scale``.
+    When extracted parameters contain ``luminance_quantiles`` and
+    ``power_spectrum``, a few alternating projections match the target
+    luminance marginal while re-imposing its power spectrum.
     """
 
     if not isinstance(height, (int, np.integer)) or height < 1:
@@ -360,6 +407,8 @@ def generate_gabor_noise(
         raise ValueError("width must be a positive integer")
     if frequency_scale <= 0.0 or sigma_scale <= 0.0 or density_scale <= 0.0:
         raise ValueError("frequency_scale, sigma_scale, and density_scale must be positive")
+    if not isinstance(histogram_iterations, (int, np.integer)) or histogram_iterations < 0:
+        raise ValueError("histogram_iterations must be a non-negative integer")
     if envelope_size is not None:
         if isinstance(envelope_size, (int, float, np.integer, np.floating)):
             envelope_size = (float(envelope_size), float(envelope_size))
@@ -468,6 +517,18 @@ def generate_gabor_noise(
         band = np.real(_circular_filter(impulse_field, kernel))
         band /= band.std() + 1e-12
         generated += (np.sqrt(weight) * band).astype(np.float32)
+
+    target_quantiles = gabor_parameters.get("luminance_quantiles")
+    target_power_spectrum = gabor_parameters.get("power_spectrum")
+    if target_quantiles is not None:
+        generated = _match_luminance_histogram(generated, target_quantiles)
+        for _ in range(histogram_iterations):
+            if target_power_spectrum is not None:
+                generated = _reimpose_power_spectrum(
+                    generated,
+                    target_power_spectrum,
+                )
+            generated = _match_luminance_histogram(generated, target_quantiles)
 
     return generated
 

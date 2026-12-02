@@ -30,6 +30,9 @@ Final output generation also writes `source_grayscale_gabor_noise.png` and
 directly from the source image's extracted parameters. The existing
 `grayscale_gabor_noise.png` and `colorized_gabor_noise.png` files use parameters
 extracted from the first GAN sample.
+Gabor outputs now alternate target-luminance histogram matching with target
+power-spectrum re-imposition for three rounds, preserving both marginal
+statistics and the measured spectral structure.
 The outputs `heeger_bergen_noise.png` and `source_heeger_bergen.png` are
 grayscale Heeger-Bergen syntheses using the GAN sample and source image,
 respectively. They provide a multiscale/orientation-aware comparison that can
