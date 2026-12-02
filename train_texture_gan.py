@@ -50,8 +50,8 @@ def parse_args():
     parser.add_argument(
         "--max-patch-size",
         type=int,
-        default=128,
-        help="Largest patch size considered during trials (default: 128)",
+        default=4096,
+        help="Largest patch size considered during trials (default: 4096)",
     )
     parser.add_argument(
         "--trials",
@@ -396,7 +396,7 @@ def main():
 
     source_parameters = gabor_extractor.extract_gabor_parameters(source_path)
     hyperparameters = {
-        "patch_size": [32, 64, 128, 256, 512],
+        "patch_size": [256, 512, 1024, 2048, 4096],
         "latent_dim": [64, 128, 256, 512],
         "epochs": [100, 200, 300, 400, 500, 1000],
         "stride": [8, 16, 32, 64, 128],
