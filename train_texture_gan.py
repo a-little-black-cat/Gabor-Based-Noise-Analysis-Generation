@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from PIL import Image
@@ -36,6 +37,16 @@ def parse_args():
         "--gen-output-only",
         action="store_true",
         help="Generate outputs from saved model weights without training",
+    )
+    parser.add_argument(
+        "--from-source",
+        action="store_true",
+        help="Generate non-GAN outputs for every image in source_images",
+    )
+    parser.add_argument(
+        "--exclude-gan",
+        action="store_true",
+        help="Skip GAN training and generate only source-derived methods (requires --from-source)",
     )
     parser.add_argument(
         "--clear",
@@ -75,7 +86,7 @@ def parse_args():
         "--num-images",
         type=int,
         default=1,
-        help="Number of generated samples for output-only mode",
+        help="GAN samples in output-only mode; source samples per method with --from-source",
     )
     parser.add_argument(
         "--seed",
@@ -298,6 +309,71 @@ def generate_outputs(
     return final_gabor_parameters
 
 
+def generate_source_outputs(
+    source_paths,
+    output_directory,
+    num_images,
+    seed,
+    plenoptic_iterations,
+):
+    run_directory = output_directory / "source_generations" / datetime.now().strftime(
+        "%Y%m%d_%H%M%S_%f"
+    )
+    total_generated = 0
+    for source_path in source_paths:
+        with Image.open(source_path) as source_file:
+            source_image = np.asarray(source_file.convert("RGB"))
+        source_height, source_width = source_image.shape[:2]
+        source_parameters = gabor_extractor.extract_gabor_parameters(source_path)
+        source_output_directory = run_directory / source_path.stem
+        source_output_directory.mkdir(parents=True, exist_ok=True)
+
+        for index in range(num_images):
+            image_seed = seed + index
+            grayscale_gabor = gabor_extractor.generate_gabor_noise(
+                source_height,
+                source_width,
+                source_parameters,
+                seed=image_seed,
+            )
+            Image.fromarray(
+                np.uint8(np.clip(grayscale_gabor * 255, 0, 255)),
+                mode="L",
+            ).save(source_output_directory / f"gabor_grayscale_{index:03d}.png")
+            Image.fromarray(
+                gabor_extractor.colorize_gabor_noise(
+                    grayscale_gabor,
+                    source_parameters,
+                ),
+                mode="RGB",
+            ).save(source_output_directory / f"gabor_colorized_{index:03d}.png")
+            Image.fromarray(
+                generate_heeger_bergen_image(
+                    source_image,
+                    (source_height, source_width),
+                    image_seed,
+                ),
+                mode="L",
+            ).save(source_output_directory / f"heeger_bergen_{index:03d}.png")
+            Image.fromarray(
+                generate_plenoptic_image(
+                    source_image,
+                    (source_height, source_width),
+                    image_seed,
+                    plenoptic_iterations,
+                ),
+                mode="L",
+            ).save(source_output_directory / f"plenoptic_{index:03d}.png")
+            total_generated += 4
+
+        print(
+            f"{source_path.name}: generated {num_images} images each for "
+            "Gabor grayscale, Gabor colorized, Heeger-Bergen, and Plenoptic."
+        )
+
+    print(f"Generated {total_generated} non-GAN images in {run_directory.resolve()}")
+
+
 def main():
     args = parse_args()
     if args.max_patch_size < 16 or args.max_patch_size & (args.max_patch_size - 1):
@@ -310,6 +386,40 @@ def main():
         raise ValueError("--num-images must be at least 1")
     if args.plenoptic_iterations < 1:
         raise ValueError("--plenoptic-iterations must be at least 1")
+    if args.from_source != args.exclude_gan:
+        raise ValueError("--from-source and --exclude-gan must be used together")
+    if args.from_source and (
+        args.gen_output_only or args.from_save_state or args.clear
+    ):
+        raise ValueError(
+            "--from-source --exclude-gan cannot be combined with training mode flags"
+        )
+    if args.from_source:
+        source_directory = Path(__file__).resolve().parent / "source_images"
+        if not source_directory.is_dir():
+            raise FileNotFoundError(
+                f"Source image directory not found: {source_directory}"
+            )
+        source_paths = sorted(
+            path
+            for path in source_directory.iterdir()
+            if path.is_file()
+            and path.suffix.lower()
+            in {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
+        )
+        if not source_paths:
+            raise FileNotFoundError(
+                f"No supported images found in {source_directory}"
+            )
+        generate_source_outputs(
+            source_paths,
+            Path("model_weights"),
+            args.num_images,
+            args.seed,
+            args.plenoptic_iterations,
+        )
+        return
+
     configure_device(require_gpu=args.require_gpu)
     if args.gen_output_only and (args.from_save_state or args.clear):
         raise ValueError(

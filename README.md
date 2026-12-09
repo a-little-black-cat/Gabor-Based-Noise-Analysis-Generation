@@ -48,6 +48,20 @@ optimization budget to reduce grid/checkerboard artifacts. Its default
 iteration budget is 250; increase it for higher-fidelity synthesis when
 runtime permits.
 
+To generate source-derived, non-GAN textures for every image in
+`source_images`, use `--from-source --exclude-gan`. `--num-images` is the
+number generated per method per source image. Each requested sample produces
+four files: grayscale Gabor, colorized Gabor, Heeger-Bergen, and Plenoptic.
+Outputs are saved under a timestamped directory in
+`model_weights/source_generations`. For five of each method per source image:
+
+```powershell
+python .\train_texture_gan.py --from-source --exclude-gan --num-images 5
+```
+
+With the four current source images, that generates 20 images per method (80
+files total). Plenoptic requires the `plenoptic` package and PyTorch.
+
 Training is memory-bounded by default: trials use patches up to 128px, three
 Optuna trials, 16 batches per epoch, and batches of at most 32 images. You can
 override these with `--max-patch-size`, `--trials`, `--steps-per-epoch`, and
