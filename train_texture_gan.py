@@ -41,7 +41,12 @@ def parse_args():
     parser.add_argument(
         "--from-source",
         action="store_true",
-        help="Generate non-GAN outputs for every image in source_images",
+        help="Generate non-GAN outputs from images in source_images",
+    )
+    parser.add_argument(
+        "--material",
+        choices=("grass", "gravel", "rock", "sand"),
+        help="With --from-source, generate only this material (default: all)",
     )
     parser.add_argument(
         "--exclude-gan",
@@ -155,6 +160,16 @@ def generate_plenoptic_image(image, output_shape, seed, iterations):
     torch.manual_seed(seed)
     target = target.contiguous()
     n_scales = min(4, int(np.log2(min(target.shape[-2:]))))
+    output_height, output_width = target.shape[-2:]
+    factor = 2**n_scales
+    height, width = target.shape[-2:]
+    new_height = (height // factor) * factor
+    new_width = (width // factor) * factor
+    if (new_height, new_width) != (height, width):
+        top = (height - new_height) // 2
+        left = (width - new_width) // 2
+        target = target[..., top : top + new_height, left : left + new_width]
+        target = target.contiguous()
     lowpass_size = min(target.shape[-2:]) // (2**n_scales)
     spatial_corr_width = min(5, lowpass_size)
     if spatial_corr_width % 2 == 0:
@@ -179,6 +194,12 @@ def generate_plenoptic_image(image, output_shape, seed, iterations):
     )
     metamer.synthesize(max_iter=iterations, store_progress=False)
     synthesized = metamer.metamer.detach().cpu().squeeze().numpy()
+    if synthesized.shape != (output_height, output_width):
+        synthesized = cv.resize(
+            synthesized,
+            (output_width, output_height),
+            interpolation=cv.INTER_LINEAR,
+        )
     return np.uint8(np.clip(synthesized, 0.0, 1.0) * 255)
 
 
@@ -394,20 +415,36 @@ def main():
         raise ValueError(
             "--from-source --exclude-gan cannot be combined with training mode flags"
         )
+    if args.material and not args.from_source:
+        raise ValueError("--material can only be used with --from-source --exclude-gan")
     if args.from_source:
         source_directory = Path(__file__).resolve().parent / "source_images"
         if not source_directory.is_dir():
             raise FileNotFoundError(
                 f"Source image directory not found: {source_directory}"
             )
-        source_paths = sorted(
+        available_source_paths = sorted(
             path
             for path in source_directory.iterdir()
             if path.is_file()
             and path.suffix.lower()
             in {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
         )
+        source_paths = (
+            [
+                path
+                for path in available_source_paths
+                if path.stem.lower() == args.material
+            ]
+            if args.material
+            else available_source_paths
+        )
         if not source_paths:
+            if args.material:
+                raise FileNotFoundError(
+                    f"No source image found for material '{args.material}' "
+                    f"in {source_directory}"
+                )
             raise FileNotFoundError(
                 f"No supported images found in {source_directory}"
             )

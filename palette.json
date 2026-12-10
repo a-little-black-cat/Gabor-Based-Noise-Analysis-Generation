@@ -141,8 +141,8 @@
     "processing_stats": {
       "total_pixels": 65536,
       "valid_pixels": 65536,
-      "extraction_time": 0.14867711067199707,
-      "timestamp": "2026-12-09T04:02:04.056058"
+      "extraction_time": 1.7080707550048828,
+      "timestamp": "2026-12-09T17:32:19.779881"
     }
   }
 }
