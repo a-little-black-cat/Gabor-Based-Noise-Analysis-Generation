@@ -22,7 +22,7 @@ EXCLUDE_GAN=""
 for arg in "$@"; do
     case "${arg,,}" in
         gan)                         EXCLUDE_GAN="" ;;
-        nogan|no-gan|exclude-gan)    EXCLUDE_GAN="--exclude-gan" ;;
+        nogan|no-gan|exclude-gan)    EXCLUDE_GAN="--exclude-gan --from-source" ;;
         *)
             if [[ -n "$MATERIAL" ]]; then
                 echo "Unexpected extra argument: $arg" >&2
@@ -44,5 +44,5 @@ ARGS=(--from-source)
 [[ -n "$MATERIAL" ]]    && ARGS+=(--material "$MATERIAL")
 
 echo "Running: python -u train_texture_gan.py ${ARGS[*]}"
-python -u train_texture_gan.py --from-source --exclude-gan --num-images 3 "${ARGS[@]}"
+python -u train_texture_gan.py --num-images 3 "${ARGS[@]}"
 
