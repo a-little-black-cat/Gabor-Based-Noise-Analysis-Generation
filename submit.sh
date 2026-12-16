@@ -22,7 +22,7 @@ EXCLUDE_GAN=""
 for arg in "$@"; do
     case "${arg,,}" in
         gan)                         EXCLUDE_GAN="" ;;
-        nogan|no-gan|exclude-gan)    EXCLUDE_GAN="--exclude-gan --from-source" ;;
+        nogan|no-gan|exclude-gan)    EXCLUDE_GAN="--exclude-gan" ;;
         *)
             if [[ -n "$MATERIAL" ]]; then
                 echo "Unexpected extra argument: $arg" >&2
@@ -34,7 +34,7 @@ for arg in "$@"; do
 done
 
 echo "Job $SLURM_JOB_ID on $(hostname) at $(date)"
-echo "Material: ${MATERIAL:-all}   GAN: $([[ -n $EXCLUDE_GAN ]] && echo excluded || echo included)"
+echo "Material: ${MATERIAL:-all}   GAN: $([[ -n $EXCLUDE_GAN ]] && echo excluded || e>
 
 # Dependencies
 python -m pip install --user --quiet -r requirements.txt
@@ -44,8 +44,5 @@ ARGS=(--from-source)
 [[ -n "$MATERIAL" ]]    && ARGS+=(--material "$MATERIAL")
 
 echo "Running: python -u train_texture_gan.py ${ARGS[*]}"
-python -u train_texture_gan.py --num-images 3 "${ARGS[@]}"
-
-
-
+python -u train_texture_gan.py --from-source --exclude-gan --num-images 3 "${ARGS[@]}"
 
