@@ -159,7 +159,7 @@ def generate_plenoptic_image(image, output_shape, seed, iterations):
         )
     torch.manual_seed(seed)
     target = target.contiguous()
-    n_scales = min(4, int(np.log2(min(target.shape[-2:]))))
+    n_scales = min(6, int(np.log2(min(target.shape[-2:]))))
     output_height, output_width = target.shape[-2:]
     factor = 2**n_scales
     height, width = target.shape[-2:]
@@ -177,7 +177,7 @@ def generate_plenoptic_image(image, output_shape, seed, iterations):
     model = po.models.PortillaSimoncelli(
         target.shape[-2:],
         n_scales=n_scales,
-        n_orientations=4,
+        n_orientations=6,
         spatial_corr_width=max(1, spatial_corr_width),
     ).eval()
     loss = po.loss.portilla_simoncelli_loss_factory(model, target)
