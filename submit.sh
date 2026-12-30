@@ -17,12 +17,12 @@ set -euo pipefail
 cd "${SLURM_SUBMIT_DIR:-$(dirname "$0")}"
 
 MATERIAL=""
-EXCLUDE_GAN=""
+EXCLUDE_GAN=()
 
 for arg in "$@"; do
     case "${arg,,}" in
-        gan)                         EXCLUDE_GAN="" ;;
-        nogan|no-gan|exclude-gan)    EXCLUDE_GAN="--exclude-gan --from-source" ;;
+        gan)                         EXCLUDE_GAN=() ;;
+        nogan|no-gan|exclude-gan)    EXCLUDE_GAN=(--exclude-gan) ;;
         *)
             if [[ -n "$MATERIAL" ]]; then
                 echo "Unexpected extra argument: $arg" >&2
@@ -34,13 +34,20 @@ for arg in "$@"; do
 done
 
 echo "Job $SLURM_JOB_ID on $(hostname) at $(date)"
-echo "Material: ${MATERIAL:-all}   GAN: $([[ -n $EXCLUDE_GAN ]] && echo excluded || e>
+if ((${#EXCLUDE_GAN[@]})); then
+    GAN_MODE="excluded"
+else
+    GAN_MODE="included"
+fi
+echo "Material: ${MATERIAL:-all}   GAN: $GAN_MODE"
 
 # Dependencies
 python -m pip install --user --quiet -r requirements.txt
 
 ARGS=(--from-source)
-[[ -n "$EXCLUDE_GAN" ]] && ARGS+=("$EXCLUDE_GAN")
+if ((${#EXCLUDE_GAN[@]})); then
+    ARGS+=("${EXCLUDE_GAN[@]}")
+fi
 [[ -n "$MATERIAL" ]]    && ARGS+=(--material "$MATERIAL")
 
 echo "Running: python -u train_texture_gan.py ${ARGS[*]}"
