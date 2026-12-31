@@ -23,7 +23,7 @@ def comb(n, k):
 # ----------------------------------------------------------------------
 # 1. Steerable pyramid filters
 # ----------------------------------------------------------------------
-def build_filters(shape, n_scales=8, n_orient=4):
+def build_filters(shape, n_scales=7, n_orient=4):
     """
     Returns (hi0, bands, lo):
       hi0   : highpass residual filter           (H, W)
@@ -112,7 +112,7 @@ def match_complex(src, ref):
 # ----------------------------------------------------------------------
 # 3. Heeger-Bergen loop
 # ----------------------------------------------------------------------
-def heeger_bergen(texture, out_shape=None, n_scales=8, n_orient=4,
+def heeger_bergen(texture, out_shape=None, n_scales=7, n_orient=4,
                   n_iter=5, seed=0):
     """texture: 2-D float array. Returns synthesized texture of out_shape."""
     rng = np.random.default_rng(seed)
