@@ -66,6 +66,27 @@ files total) when no material is selected. Selecting one material generates
 five images for each of the four output variants (20 files total in this
 example). Plenoptic requires the `plenoptic` package and PyTorch.
 
+## Slurm jobs
+
+From the project directory on the cluster, submit a GAN training job with:
+
+```bash
+sbatch submit.sh
+```
+
+This runs GAN training using `my_texture.png`. To generate source-based outputs
+without GAN training, pass `nogan`; optionally select one source material:
+
+```bash
+sbatch submit.sh nogan
+sbatch submit.sh rock nogan
+```
+
+Material selection is only supported in source-generation mode, so a material
+name must be submitted together with `nogan`. The script passes
+`--from-source` and `--exclude-gan` together for this mode; the Python CLI
+requires both flags.
+
 Training is memory-bounded by default: trials use patches up to 128px, three
 Optuna trials, 16 batches per epoch, and batches of at most 32 images. You can
 override these with `--max-patch-size`, `--trials`, `--steps-per-epoch`, and
