@@ -7,11 +7,10 @@
 #SBATCH --requeue
 
 # Usage (run from the mqp-noise-gen folder):
-#   sbatch submit.sh                    # all materials, with GAN
-#   sbatch submit.sh brick              # only "rock", with GAN
-#   sbatch submit.sh brick nogan        # only "rock", --exclude-gan
-#   sbatch submit.sh nogan              # all materials, --exclude-gan
-# The two arguments can go in either order.
+#   sbatch submit.sh                    # GAN training from my_texture.png
+#   sbatch submit.sh nogan              # all source materials, without GAN
+#   sbatch submit.sh brick nogan        # only "rock", without GAN
+# Material selection is only available in source-generation mode.
 
 set -euo pipefail
 cd "${SLURM_SUBMIT_DIR:-$(dirname "$0")}"
@@ -44,9 +43,14 @@ echo "Material: ${MATERIAL:-all}   GAN: $GAN_MODE"
 # Dependencies
 python -m pip install --user --quiet -r requirements.txt
 
-ARGS=(--from-source)
 if ((${#EXCLUDE_GAN[@]})); then
-    ARGS+=("${EXCLUDE_GAN[@]}")
+    ARGS=(--from-source "${EXCLUDE_GAN[@]}")
+else
+    ARGS=()
+    if [[ -n "$MATERIAL" ]]; then
+        echo "Material selection requires the nogan option." >&2
+        exit 1
+    fi
 fi
 [[ -n "$MATERIAL" ]]    && ARGS+=(--material "$MATERIAL")
 
