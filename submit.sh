@@ -5,6 +5,7 @@
 #SBATCH --output=logs/texture_gan_%j.out
 #SBATCH --error=logs/texture_gan_%j.err
 #SBATCH --requeue
+#SBATCH --mem=64G
 
 # Usage (run from the mqp-noise-gen folder):
 #   sbatch submit.sh                    # GAN training from my_texture.png
