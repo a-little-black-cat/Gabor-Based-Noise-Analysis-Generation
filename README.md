@@ -47,6 +47,9 @@ The plenoptic path uses a conservative local correlation window and a larger
 optimization budget to reduce grid/checkerboard artifacts. Its default
 iteration budget is 250; increase it for higher-fidelity synthesis when
 runtime permits.
+Heeger-Bergen now uses 7 scales, and Plenoptic uses up to 7 scales depending
+on the input dimensions; these additional scales can capture coarser structure
+at increased computational cost.
 
 To generate source-derived, non-GAN textures for every image in
 `source_images`, use `--from-source --exclude-gan`. Add `--material grass`,
@@ -72,20 +75,26 @@ From the project directory on the cluster, submit a GAN training job with:
 
 ```bash
 sbatch submit.sh
+sbatch submit.sh rock
 ```
 
-This runs GAN training using `my_texture.png`. To generate source-based outputs
-without GAN training, pass `nogan`; optionally select one source material:
+The first command runs GAN training using `my_texture.png`. The second trains
+from `source_images/rock` instead. GAN runs selected by material save their
+weights, checkpoints, state, and outputs under `model_weights/<material>` so
+they do not replace the default GAN run or another material's run.
+
+To generate source-based outputs without GAN training, pass `nogan`; optionally
+select one source material:
 
 ```bash
 sbatch submit.sh nogan
 sbatch submit.sh rock nogan
 ```
 
-Material selection is only supported in source-generation mode, so a material
-name must be submitted together with `nogan`. The script passes
-`--from-source` and `--exclude-gan` together for this mode; the Python CLI
-requires both flags.
+For GAN training, a material name selects the GAN's source image. For
+source-based generation without GAN training, it selects which material to
+process. The script passes `--from-source` and `--exclude-gan` together for
+that mode; the Python CLI requires both flags.
 
 Training is memory-bounded by default: trials use patches up to 128px, three
 Optuna trials, 16 batches per epoch, and batches of at most 32 images. You can

@@ -8,9 +8,10 @@
 
 # Usage (run from the mqp-noise-gen folder):
 #   sbatch submit.sh                    # GAN training from my_texture.png
+#   sbatch submit.sh rock               # GAN training from source_images/rock
 #   sbatch submit.sh nogan              # all source materials, without GAN
-#   sbatch submit.sh brick nogan        # only "rock", without GAN
-# Material selection is only available in source-generation mode.
+#   sbatch submit.sh rock nogan         # only rock, without GAN
+# GAN runs for a selected material use model_weights/<material>.
 
 set -euo pipefail
 cd "${SLURM_SUBMIT_DIR:-$(dirname "$0")}"
@@ -47,10 +48,6 @@ if ((${#EXCLUDE_GAN[@]})); then
     ARGS=(--from-source "${EXCLUDE_GAN[@]}")
 else
     ARGS=()
-    if [[ -n "$MATERIAL" ]]; then
-        echo "Material selection requires the nogan option." >&2
-        exit 1
-    fi
 fi
 [[ -n "$MATERIAL" ]]    && ARGS+=(--material "$MATERIAL")
 

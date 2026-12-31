@@ -31,7 +31,7 @@ def parse_args():
     parser.add_argument(
         "--from-save-state",
         action="store_true",
-        help="Resume Optuna and final GAN training from model_weights",
+        help="Resume training from this run's model_weights directory",
     )
     parser.add_argument(
         "--gen-output-only",
@@ -46,7 +46,10 @@ def parse_args():
     parser.add_argument(
         "--material",
         choices=("grass", "gravel", "rock", "sand"),
-        help="With --from-source, generate only this material (default: all)",
+        help=(
+            "For GAN training, use this image from source_images instead of "
+            "my_texture.png; with --from-source, generate only this material"
+        ),
     )
     parser.add_argument(
         "--exclude-gan",
@@ -125,12 +128,26 @@ def write_state(path, state):
     path.write_text(json.dumps(state, indent=2), encoding="utf-8")
 
 
+def get_source_image_paths(source_directory):
+    if not source_directory.is_dir():
+        raise FileNotFoundError(
+            f"Source image directory not found: {source_directory}"
+        )
+    return sorted(
+        path
+        for path in source_directory.iterdir()
+        if path.is_file()
+        and path.suffix.lower()
+        in {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
+    )
+
+
 def generate_heeger_bergen_image(image, output_shape, seed):
     image_gray = cv.cvtColor(image, cv.COLOR_RGB2GRAY).astype(np.float32) / 255.0
     synthesized = heeger_bergen(
         image_gray,
         out_shape=output_shape,
-        n_scales=4,
+        n_scales=7,
         n_orient=4,
         n_iter=5,
         seed=seed,
@@ -159,7 +176,7 @@ def generate_plenoptic_image(image, output_shape, seed, iterations):
         )
     torch.manual_seed(seed)
     target = target.contiguous()
-    n_scales = min(5, int(np.log2(min(target.shape[-2:]))))
+    n_scales = min(7, int(np.log2(min(target.shape[-2:]))))
     output_height, output_width = target.shape[-2:]
     factor = 2**n_scales
     height, width = target.shape[-2:]
@@ -415,21 +432,9 @@ def main():
         raise ValueError(
             "--from-source --exclude-gan cannot be combined with training mode flags"
         )
-    if args.material and not args.from_source:
-        raise ValueError("--material can only be used with --from-source --exclude-gan")
     if args.from_source:
         source_directory = Path(__file__).resolve().parent / "source_images"
-        if not source_directory.is_dir():
-            raise FileNotFoundError(
-                f"Source image directory not found: {source_directory}"
-            )
-        available_source_paths = sorted(
-            path
-            for path in source_directory.iterdir()
-            if path.is_file()
-            and path.suffix.lower()
-            in {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
-        )
+        available_source_paths = get_source_image_paths(source_directory)
         source_paths = (
             [
                 path
@@ -464,7 +469,23 @@ def main():
         )
     if args.from_save_state and args.clear:
         raise ValueError("--from-save-state cannot be combined with --clear")
-    source_path = Path("my_texture.png")
+    if args.material:
+        source_directory = Path(__file__).resolve().parent / "source_images"
+        source_paths = [
+            path
+            for path in get_source_image_paths(source_directory)
+            if path.stem.lower() == args.material
+        ]
+        if not source_paths:
+            raise FileNotFoundError(
+                f"No source image found for material '{args.material}' "
+                f"in {source_directory}"
+            )
+        source_path = source_paths[0]
+        output_directory = Path("model_weights") / args.material
+    else:
+        source_path = Path("my_texture.png")
+        output_directory = Path("model_weights")
     if not source_path.is_file():
         raise FileNotFoundError(f"Source image not found: {source_path.resolve()}")
 
@@ -472,12 +493,11 @@ def main():
     with Image.open(source_path) as source_image:
         source_height, source_width = source_image.height, source_image.width
 
-    output_directory = Path("model_weights")
     state_path = output_directory / "training_state.json"
     if args.gen_output_only:
         if not state_path.is_file():
             raise FileNotFoundError(
-                "Cannot generate outputs: model_weights/training_state.json was not found"
+                f"Cannot generate outputs: {state_path} was not found"
             )
         state = json.loads(state_path.read_text(encoding="utf-8"))
         best_hyperparameters = state.get("best_hyperparameters")
@@ -529,7 +549,7 @@ def main():
         print("Resuming training from saved state...")
         if not output_directory.is_dir() or not state_path.is_file():
             raise FileNotFoundError(
-                "Cannot resume: model_weights/training_state.json was not found"
+                f"Cannot resume: {state_path} was not found"
             )
         state = json.loads(state_path.read_text(encoding="utf-8"))
     else:
@@ -684,7 +704,8 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         print(
-            "\nTraining interrupted. Completed epochs are saved in "
-            "model_weights/checkpoints. Resume with --from-save-state."
+            "\nTraining interrupted. Completed epochs are saved in this run's "
+            "model_weights/checkpoints directory. Resume with --from-save-state "
+            "and the same --material value, if one was used."
         )
         raise
