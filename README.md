@@ -47,7 +47,7 @@ The plenoptic path uses a conservative local correlation window and a larger
 optimization budget to reduce grid/checkerboard artifacts. Its default
 iteration budget is 250; increase it for higher-fidelity synthesis when
 runtime permits.
-Heeger-Bergen now uses 7 scales, and Plenoptic uses up to 7 scales depending
+Heeger-Bergen now uses 8 scales, and Plenoptic uses up to 8 scales depending
 on the input dimensions; these additional scales can capture coarser structure
 at increased computational cost.
 

@@ -147,7 +147,7 @@ def generate_heeger_bergen_image(image, output_shape, seed):
     synthesized = heeger_bergen(
         image_gray,
         out_shape=output_shape,
-        n_scales=7,
+        n_scales=8,
         n_orient=4,
         n_iter=5,
         seed=seed,
@@ -176,7 +176,7 @@ def generate_plenoptic_image(image, output_shape, seed, iterations):
         )
     torch.manual_seed(seed)
     target = target.contiguous()
-    n_scales = min(7, int(np.log2(min(target.shape[-2:]))))
+    n_scales = min(8, int(np.log2(min(target.shape[-2:]))))
     output_height, output_width = target.shape[-2:]
     factor = 2**n_scales
     height, width = target.shape[-2:]
