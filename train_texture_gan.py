@@ -22,6 +22,7 @@ import tensorflow as tf
 from optuna.trial import TrialState
 from training import PatchGAN, create_samples_gif
 from texture_metrics import gabor_texture_distance
+from scipy.spatial import voronoi #for crack formation on rocks and other materials, we can use voronoi diagrams to create realistic crack patterns. This can be integrated into the texture generation process to enhance realism.
 
 tf.config.optimizer.set_experimental_options({"remapping": False})
 
@@ -55,6 +56,14 @@ def parse_args():
         "--exclude-gan",
         action="store_true",
         help="Skip GAN training and generate only source-derived methods (requires --from-source)",
+    )
+    parser.add_argument(
+        "--crack-network",
+        action="store_true",
+        help=(
+            "Add a Voronoi crack overlay to rock source-generation outputs "
+            "(requires --from-source)"
+        ),
     )
     parser.add_argument(
         "--clear",
@@ -140,6 +149,51 @@ def get_source_image_paths(source_directory):
         and path.suffix.lower()
         in {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
     )
+
+
+def add_voronoi_cracks(image, seed, cell_size=None):
+    from scipy.spatial import Voronoi
+
+    if image.ndim != 3 or image.shape[2] != 3:
+        raise ValueError("Voronoi crack overlays require an RGB image")
+    height, width = image.shape[:2]
+    if cell_size is None:
+        cell_size = max(32, min(height, width) // 7)
+    if cell_size < 1:
+        raise ValueError("cell_size must be positive")
+    rng = np.random.default_rng(seed)
+    spacing = float(cell_size)
+    jitter = spacing * 0.3
+    points = [
+        (
+            x + rng.uniform(-jitter, jitter),
+            y + rng.uniform(-jitter, jitter),
+        )
+        for y in np.arange(-2 * spacing, height + 2 * spacing, spacing)
+        for x in np.arange(-2 * spacing, width + 2 * spacing, spacing)
+    ]
+    diagram = Voronoi(points)
+    crack_mask = np.zeros((height, width), dtype=np.uint8)
+    line_scale = max(1, round(min(height, width) / 512))
+    for ridge in diagram.ridge_vertices:
+        if len(ridge) != 2 or min(ridge) < 0:
+            continue
+        start, end = np.rint(diagram.vertices[ridge]).astype(int)
+        thickness = line_scale * int(rng.choice((1, 2), p=(0.8, 0.2)))
+        cv.line(
+            crack_mask,
+            tuple(start),
+            tuple(end),
+            255,
+            thickness=thickness,
+            lineType=cv.LINE_AA,
+        )
+
+    crack_strength = crack_mask.astype(np.float32)[..., None] / 255 * 0.75
+    crack_color = np.array([28, 27, 25], dtype=np.float32)
+    result = image.astype(np.float32) * (1 - crack_strength)
+    result += crack_color * crack_strength
+    return np.uint8(np.clip(result, 0, 255))
 
 
 def generate_heeger_bergen_image(image, output_shape, seed):
@@ -353,6 +407,7 @@ def generate_source_outputs(
     num_images,
     seed,
     plenoptic_iterations,
+    crack_network=False,
 ):
     run_directory = output_directory / "source_generations" / datetime.now().strftime(
         "%Y%m%d_%H%M%S_%f"
@@ -378,13 +433,18 @@ def generate_source_outputs(
                 np.uint8(np.clip(grayscale_gabor * 255, 0, 255)),
                 mode="L",
             ).save(source_output_directory / f"gabor_grayscale_{index:03d}.png")
-            Image.fromarray(
-                gabor_extractor.colorize_gabor_noise(
-                    grayscale_gabor,
-                    source_parameters,
-                ),
-                mode="RGB",
-            ).save(source_output_directory / f"gabor_colorized_{index:03d}.png")
+            colorized_gabor = gabor_extractor.colorize_gabor_noise(
+                grayscale_gabor,
+                source_parameters,
+            )
+            Image.fromarray(colorized_gabor, mode="RGB").save(
+                source_output_directory / f"gabor_colorized_{index:03d}.png"
+            )
+            if crack_network and source_path.stem.lower() == "rock":
+                cracked_rock = add_voronoi_cracks(colorized_gabor, image_seed)
+                Image.fromarray(cracked_rock, mode="RGB").save(
+                    source_output_directory / f"rock_crack_network_{index:03d}.png"
+                )
             Image.fromarray(
                 generate_heeger_bergen_image(
                     source_image,
@@ -402,12 +462,16 @@ def generate_source_outputs(
                 ),
                 mode="L",
             ).save(source_output_directory / f"plenoptic_{index:03d}.png")
-            total_generated += 4
+            total_generated += 4 + int(
+                crack_network and source_path.stem.lower() == "rock"
+            )
 
-        print(
-            f"{source_path.name}: generated {num_images} images each for "
-            "Gabor grayscale, Gabor colorized, Heeger-Bergen, and Plenoptic."
+        methods = (
+            "Gabor grayscale, Gabor colorized, Heeger-Bergen, and Plenoptic"
         )
+        if crack_network and source_path.stem.lower() == "rock":
+            methods += ", plus Voronoi crack network"
+        print(f"{source_path.name}: generated {num_images} images each for {methods}.")
 
     print(f"Generated {total_generated} non-GAN images in {run_directory.resolve()}")
 
@@ -426,6 +490,10 @@ def main():
         raise ValueError("--plenoptic-iterations must be at least 1")
     if args.from_source != args.exclude_gan:
         raise ValueError("--from-source and --exclude-gan must be used together")
+    if args.crack_network and not args.from_source:
+        raise ValueError("--crack-network requires --from-source --exclude-gan")
+    if args.crack_network and args.material not in (None, "rock"):
+        raise ValueError("--crack-network can only be used with rock source images")
     if args.from_source and (
         args.gen_output_only or args.from_save_state or args.clear
     ):
@@ -459,6 +527,7 @@ def main():
             args.num_images,
             args.seed,
             args.plenoptic_iterations,
+            args.crack_network,
         )
         return
 

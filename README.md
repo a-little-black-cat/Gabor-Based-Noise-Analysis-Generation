@@ -64,10 +64,24 @@ Outputs are saved under a timestamped directory in
 python .\train_texture_gan.py --from-source --exclude-gan --material grass --num-images 5
 ```
 
-With the four current source images, that generates 20 images per method (80
-files total) when no material is selected. Selecting one material generates
-five images for each of the four output variants (20 files total in this
-example). Plenoptic requires the `plenoptic` package and PyTorch.
+To additionally create a Voronoi crack-network variant for rock, pass
+`--crack-network`:
+
+```powershell
+python .\train_texture_gan.py --from-source --exclude-gan --material rock --crack-network --num-images 5
+```
+
+With no `--material`, this option adds the extra output only for the rock
+source; other materials, including gravel, follow the normal path. It writes
+`rock_crack_network_*.png` alongside the four standard variants. The overlay
+is generated from the colorized Gabor output with a reproducible seed. The
+option is off by default and is only available in source-generation mode.
+Passing `--crack-network` with a non-rock `--material` is rejected.
+
+Without `--crack-network`, the four current source images generate 20 images
+per method (80 files total) when no material is selected. Selecting one
+material generates five images for each of the four output variants (20 files
+total in this example). Plenoptic requires the `plenoptic` package and PyTorch.
 
 ## Slurm jobs
 
@@ -89,12 +103,16 @@ select one source material:
 ```bash
 sbatch submit.sh nogan
 sbatch submit.sh rock nogan
+sbatch submit.sh rock nogan cracks
+sbatch submit.sh nogan cracks
 ```
 
 For GAN training, a material name selects the GAN's source image. For
 source-based generation without GAN training, it selects which material to
 process. The script passes `--from-source` and `--exclude-gan` together for
-that mode; the Python CLI requires both flags.
+that mode; the Python CLI requires both flags. Add `cracks` to request the
+Voronoi overlay for rock. It requires `nogan`, works with the rock-only or
+all-material run, and is skipped for gravel and other materials.
 
 Training is memory-bounded by default: trials use patches up to 128px, three
 Optuna trials, 16 batches per epoch, and batches of at most 32 images. You can
