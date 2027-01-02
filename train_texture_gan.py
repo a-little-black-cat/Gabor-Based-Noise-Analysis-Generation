@@ -22,7 +22,7 @@ import tensorflow as tf
 from optuna.trial import TrialState
 from training import PatchGAN, create_samples_gif
 from texture_metrics import gabor_texture_distance
-from scipy.spatial import voronoi #for crack formation on rocks and other materials, we can use voronoi diagrams to create realistic crack patterns. This can be integrated into the texture generation process to enhance realism.
+from scipy.spatial import Voronoi #for crack formation on rocks and other materials, we can use voronoi diagrams to create realistic crack patterns. This can be integrated into the texture generation process to enhance realism.
 
 tf.config.optimizer.set_experimental_options({"remapping": False})
 
